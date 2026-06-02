@@ -1,0 +1,101 @@
+{
+  "info": {
+    "_postman_id": "c1f7281d-31b5-4b51-93fa-1a224422e0fa",
+    "name": "TIP Retention Complete CRUD Lifecycle Suite",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Category Management",
+      "item": [
+        {
+          "name": "Get All Categories",
+          "request": {
+            "method": "GET",
+            "url": "http://localhost:8080/api/v1/categories"
+          }
+        },
+        {
+          "name": "Create Category",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"FIN-REC\",\n  \"name\": \"Financial Management Records\",\n  \"description\": \"Corporate operations budgeting and ledger journals\"\n}"
+            },
+            "url": "http://localhost:8080/api/v1/categories"
+          }
+        },
+        {
+          "name": "Activate Category",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"active\"\n}"
+            },
+            "url": "http://localhost:8080/api/v1/categories/{{category_id}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sub-Category Management",
+      "item": [
+        {
+          "name": "Get All Sub-Categories",
+          "request": {
+            "method": "GET",
+            "url": "http://localhost:8080/api/v1/sub-categories"
+          }
+        },
+        {
+          "name": "Create Sub-Category",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{category_id}}\",\n  \"code\": \"AUDIT-LOGS\",\n  \"name\": \"Internal General Ledger Auditing Logs\",\n  \"description\": \"Fiscal record keeping validation artifacts\",\n  \"retentionDurationValue\": 7,\n  \"retentionDurationUnit\": \"years\"\n}"
+            },
+            "url": "http://localhost:8080/api/v1/sub-categories"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Database Table Registrations",
+      "item": [
+        {
+          "name": "Fetch Table Registrations",
+          "request": {
+            "method": "GET",
+            "url": "http://localhost:8080/api/v1/table-registrations"
+          }
+        },
+        {
+          "name": "Register Target Operational Table",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schemaName\": \"finance_ledger\",\n  \"tableName\": \"corporate_transactions\",\n  \"primaryKeyColumns\": [\"transaction_id\"],\n  \"basisDateColumn\": \"posted_at\",\n  \"defaultSubCategoryId\": \"{{sub_category_id}}\"\n}"
+            },
+            "url": "http://localhost:8080/api/v1/table-registrations"
+          }
+        }
+      ]
+    }
+  ]
+}

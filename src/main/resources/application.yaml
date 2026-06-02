@@ -1,0 +1,3 @@
+spring:
+  application:
+    name: tip-rentention-policy-service
