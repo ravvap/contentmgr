@@ -1,0 +1,978 @@
+{
+  "info": {
+    "name": "TIP CM Retention – Lean MVP",
+    "description": "CONTROLLED//FDIC INTERNAL ONLY\n\nPostman collection for TIP CM Retention lean MVP.\nCovers:\n- US-1.13-Lean: POST /api/v1/cm/documents\n- Taxonomy: Categories & Sub-Categories\n- Pattern B: Operational Table Registrations\n- Audit Archive queries (Appendix A.5)\n- Edge cases and error scenarios\n\nSet the following collection variables before running:\n  baseUrl       – e.g. http://localhost:8080\n  accessToken   – Entra OAuth2 client_credentials token\n  adminToken    – token with retention.admin scope\n  auditToken    – token with retention.audit scope\n",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "tip-cm-retention-lean-mvp-v1"
+  },
+  "variable": [
+    { "key": "baseUrl",           "value": "http://localhost:8080",  "type": "string" },
+    { "key": "accessToken",       "value": "<cm.documents.promote token>", "type": "string" },
+    { "key": "adminToken",        "value": "<retention.admin token>",      "type": "string" },
+    { "key": "auditToken",        "value": "<retention.audit token>",      "type": "string" },
+    { "key": "categoryId",        "value": "",  "type": "string" },
+    { "key": "subCategoryId",     "value": "8f9a2c3d-0000-0000-0000-000000000002", "type": "string" },
+    { "key": "cmDocumentId",      "value": "",  "type": "string" },
+    { "key": "registrationId",    "value": "",  "type": "string" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "item": [
+
+    {
+      "name": "01 – Health Check",
+      "item": [
+        {
+          "name": "GET /actuator/health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/actuator/health", "host": ["{{baseUrl}}"], "path": ["actuator","health"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status UP', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('UP');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "02 – Taxonomy: Categories",
+      "item": [
+        {
+          "name": "POST Create Category (draft)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"REQUEST_RECORDS\",\n  \"name\": \"Request Records\",\n  \"description\": \"Records related to FDIC request management.\",\n  \"status\": \"draft\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/retention/categories", "host": ["{{baseUrl}}"], "path": ["api","v1","retention","categories"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Has id', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.id).to.be.a('string');",
+                  "  pm.collectionVariables.set('categoryId', body.id);",
+                  "});",
+                  "pm.test('Status is draft', () => {",
+                  "  pm.expect(pm.response.json().status).to.eql('draft');",
+                  "});",
+                  "pm.test('Audit columns present', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.createdAt).to.be.a('string');",
+                  "  pm.expect(b.createdBy).to.be.a('string');",
+                  "  pm.expect(b.updatedAt).to.be.a('string');",
+                  "  pm.expect(b.updatedBy).to.be.a('string');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Create Category (active, duplicate code → 409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"REQUEST_RECORDS\",\n  \"name\": \"Request Records Duplicate\",\n  \"status\": \"active\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/retention/categories", "host": ["{{baseUrl}}"], "path": ["api","v1","retention","categories"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409 on duplicate code', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET All Categories",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/retention/categories", "host": ["{{baseUrl}}"], "path": ["api","v1","retention","categories"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Category by ID",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/retention/categories/{{categoryId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","retention","categories","{{categoryId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('ID matches', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('categoryId')));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Category by ID – Not Found (404)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/retention/categories/00000000-0000-0000-0000-000000000000", "host": ["{{baseUrl}}"], "path": ["api","v1","retention","categories","00000000-0000-0000-0000-000000000000"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH Activate Category",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention/categories/{{categoryId}}/status?status=active",
+              "host": ["{{baseUrl}}"],
+              "path": ["api","v1","retention","categories","{{categoryId}}","status"],
+              "query": [{ "key": "status", "value": "active" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is active', () => pm.expect(pm.response.json().status).to.eql('active'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH Deactivate Category",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention/categories/{{categoryId}}/status?status=inactive",
+              "host": ["{{baseUrl}}"],
+              "path": ["api","v1","retention","categories","{{categoryId}}","status"],
+              "query": [{ "key": "status", "value": "inactive" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is inactive', () => pm.expect(pm.response.json().status).to.eql('inactive'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Categories – No Token (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/retention/categories", "host": ["{{baseUrl}}"], "path": ["api","v1","retention","categories"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "03 – Taxonomy: Sub-Categories",
+      "item": [
+        {
+          "name": "POST Create Sub-Category (draft, years)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{categoryId}}\",\n  \"code\": \"REQUEST_APPROVALS\",\n  \"name\": \"Request Approvals\",\n  \"description\": \"Approved request documents – 7 year retention.\",\n  \"retentionDurationValue\": 7,\n  \"retentionDurationUnit\": \"years\",\n  \"status\": \"draft\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/retention/sub-categories", "host": ["{{baseUrl}}"], "path": ["api","v1","retention","sub-categories"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Has id', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.id).to.be.a('string');",
+                  "  pm.collectionVariables.set('subCategoryId', b.id);",
+                  "});",
+                  "pm.test('Duration correct', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.retentionDurationValue).to.eql(7);",
+                  "  pm.expect(b.retentionDurationUnit).to.eql('years');",
+                  "});",
+                  "pm.test('Audit columns present', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.createdAt).to.be.a('string');",
+                  "  pm.expect(b.createdBy).to.be.a('string');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Create Sub-Category – invalid unit (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{categoryId}}\",\n  \"code\": \"BAD_UNIT\",\n  \"name\": \"Bad Unit\",\n  \"retentionDurationValue\": 5,\n  \"retentionDurationUnit\": \"decades\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/retention/sub-categories", "host": ["{{baseUrl}}"], "path": ["api","v1","retention","sub-categories"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 on invalid unit', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Create Sub-Category – zero duration (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{categoryId}}\",\n  \"code\": \"ZERO_DUR\",\n  \"name\": \"Zero Duration\",\n  \"retentionDurationValue\": 0,\n  \"retentionDurationUnit\": \"years\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/retention/sub-categories", "host": ["{{baseUrl}}"], "path": ["api","v1","retention","sub-categories"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 on zero duration', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Sub-Categories by Category",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention/sub-categories?categoryId={{categoryId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api","v1","retention","sub-categories"],
+              "query": [{ "key": "categoryId", "value": "{{categoryId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Sub-Category by ID",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/retention/sub-categories/{{subCategoryId}}", "host": ["{{baseUrl}}"], "path": ["api","v1","retention","sub-categories","{{subCategoryId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('ID matches', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('subCategoryId')));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH Activate Sub-Category",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention/sub-categories/{{subCategoryId}}/status?status=active",
+              "host": ["{{baseUrl}}"],
+              "path": ["api","v1","retention","sub-categories","{{subCategoryId}}","status"],
+              "query": [{ "key": "status", "value": "active" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is active', () => pm.expect(pm.response.json().status).to.eql('active'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "04 – US-1.13-Lean: Document Promotion",
+      "item": [
+        {
+          "name": "POST Promote Document – Happy Path",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSystem\": \"examination_workflow\",\n  \"sourceReference\": \"finding:EW-2026-0314-finding-1\",\n  \"subCategoryId\": \"{{subCategoryId}}\",\n  \"basisDate\": \"2026-05-29\",\n  \"filename\": \"finding-1-summary.pdf\",\n  \"sizeBytes\": 1048576,\n  \"sha256\": \"a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3\",\n  \"uploadedByUserId\": \"examiner_jdoe\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/cm/documents", "host": ["{{baseUrl}}"], "path": ["api","v1","cm","documents"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('cmDocumentId returned', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.cmDocumentId).to.be.a('string');",
+                  "  pm.collectionVariables.set('cmDocumentId', b.cmDocumentId);",
+                  "});",
+                  "pm.test('eligibilityDate computed by trigger', () => {",
+                  "  pm.expect(pm.response.json().eligibilityDate).to.be.a('string');",
+                  "});",
+                  "pm.test('retentionEvaluatedAt set', () => {",
+                  "  pm.expect(pm.response.json().retentionEvaluatedAt).to.be.a('string');",
+                  "});",
+                  "pm.test('basisDate echoed back', () => {",
+                  "  pm.expect(pm.response.json().basisDate).to.eql('2026-05-29');",
+                  "});",
+                  "pm.test('Location header present', () => {",
+                  "  pm.expect(pm.response.headers.get('Location')).to.include('/api/v1/cm/documents/');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Promote Document – 25-year Sub-Category (seeded)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSystem\": \"examination_workflow\",\n  \"sourceReference\": \"finding:EW-2026-0314-finding-2\",\n  \"subCategoryId\": \"8f9a2c3d-0000-0000-0000-000000000002\",\n  \"basisDate\": \"2026-05-29\",\n  \"filename\": \"finding-2-summary.pdf\",\n  \"sizeBytes\": 2097152,\n  \"sha256\": \"b4e6d1b4e6d1b4e6d1b4e6d1b4e6d1b4e6d1b4e6d1b4e6d1b4e6d1b4e6d1b4\",\n  \"uploadedByUserId\": \"examiner_jsmith\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/cm/documents", "host": ["{{baseUrl}}"], "path": ["api","v1","cm","documents"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Eligibility date is 25 years from basisDate', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.eligibilityDate).to.eql('2051-05-29');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Promote Document – Non-existent Sub-Category (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSystem\": \"examination_workflow\",\n  \"sourceReference\": \"finding:EW-2026-9999-finding-1\",\n  \"subCategoryId\": \"00000000-0000-0000-0000-000000000000\",\n  \"basisDate\": \"2026-05-29\",\n  \"filename\": \"bad-subcat.pdf\",\n  \"sizeBytes\": 1024,\n  \"sha256\": \"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\n  \"uploadedByUserId\": \"examiner_jdoe\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/cm/documents", "host": ["{{baseUrl}}"], "path": ["api","v1","cm","documents"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422 – non-existent sub-category (SQLSTATE 23503)', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Promote Document – Inactive Sub-Category (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSystem\": \"examination_workflow\",\n  \"sourceReference\": \"finding:EW-2026-0314-finding-3\",\n  \"subCategoryId\": \"{{subCategoryId}}\",\n  \"basisDate\": \"2026-05-29\",\n  \"filename\": \"inactive-subcat.pdf\",\n  \"sizeBytes\": 1024,\n  \"sha256\": \"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\n  \"uploadedByUserId\": \"examiner_jdoe\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Precondition: sub-category at {{subCategoryId}} must have status=inactive. Run 'PATCH Deactivate Sub-Category' first.",
+            "url": { "raw": "{{baseUrl}}/api/v1/cm/documents", "host": ["{{baseUrl}}"], "path": ["api","v1","cm","documents"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422 – inactive sub-category (SQLSTATE 23514)', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Promote Document – Missing Required Fields (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSystem\": \"examination_workflow\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/cm/documents", "host": ["{{baseUrl}}"], "path": ["api","v1","cm","documents"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 – validation error', () => pm.response.to.have.status(400));",
+                  "pm.test('fieldErrors present', () => {",
+                  "  pm.expect(pm.response.json().fieldErrors).to.be.an('array').that.is.not.empty;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Promote Document – Invalid SHA256 (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSystem\": \"examination_workflow\",\n  \"sourceReference\": \"finding:EW-2026-0314-finding-bad-sha\",\n  \"subCategoryId\": \"{{subCategoryId}}\",\n  \"basisDate\": \"2026-05-29\",\n  \"filename\": \"test.pdf\",\n  \"sizeBytes\": 1024,\n  \"sha256\": \"not-a-valid-sha256\",\n  \"uploadedByUserId\": \"examiner_jdoe\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/cm/documents", "host": ["{{baseUrl}}"], "path": ["api","v1","cm","documents"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 – invalid sha256', () => pm.response.to.have.status(400));",
+                  "pm.test('sha256 field error present', () => {",
+                  "  const errs = pm.response.json().fieldErrors || [];",
+                  "  pm.expect(errs.some(e => e.field === 'sha256')).to.be.true;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Promote Document – No Token (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/cm/documents", "host": ["{{baseUrl}}"], "path": ["api","v1","cm","documents"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401 – no token', () => pm.response.to.have.status(401));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Promote Document – Wrong Scope (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSystem\": \"examination_workflow\",\n  \"sourceReference\": \"finding:EW-2026-0314-wrong-scope\",\n  \"subCategoryId\": \"{{subCategoryId}}\",\n  \"basisDate\": \"2026-05-29\",\n  \"filename\": \"test.pdf\",\n  \"sizeBytes\": 1024,\n  \"sha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n  \"uploadedByUserId\": \"admin_user\"\n}"
+            },
+            "description": "Uses adminToken (retention.admin scope) instead of cm.documents.promote. Should return 403.",
+            "url": { "raw": "{{baseUrl}}/api/v1/cm/documents", "host": ["{{baseUrl}}"], "path": ["api","v1","cm","documents"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 403 – wrong scope', () => pm.response.to.have.status(403));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Promote Document – sizeBytes zero (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSystem\": \"examination_workflow\",\n  \"sourceReference\": \"finding:EW-2026-0314-zero-bytes\",\n  \"subCategoryId\": \"{{subCategoryId}}\",\n  \"basisDate\": \"2026-05-29\",\n  \"filename\": \"empty.pdf\",\n  \"sizeBytes\": 0,\n  \"sha256\": \"a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3\",\n  \"uploadedByUserId\": \"examiner_jdoe\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/cm/documents", "host": ["{{baseUrl}}"], "path": ["api","v1","cm","documents"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 – sizeBytes must be > 0', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "05 – Audit Archive Queries (Appendix A.5)",
+      "item": [
+        {
+          "name": "GET Audit by Sub-Category",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{auditToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention/audit/by-sub-category/{{subCategoryId}}?page=0&size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api","v1","retention","audit","by-sub-category","{{subCategoryId}}"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Paginated response', () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b).to.have.property('content');",
+                  "  pm.expect(b).to.have.property('totalElements');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Audit by Source System",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{auditToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention/audit/by-source-system/examination_workflow?page=0&size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api","v1","retention","audit","by-source-system","examination_workflow"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('All events are for examination_workflow', () => {",
+                  "  const content = pm.response.json().content || [];",
+                  "  content.forEach(e => pm.expect(e.sourceSystem).to.eql('examination_workflow'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Audit by Table (Pattern B)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{auditToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention/audit/by-table?schemaName=examination_workflow&tableName=examination_findings&page=0&size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api","v1","retention","audit","by-table"],
+              "query": [
+                { "key": "schemaName", "value": "examination_workflow" },
+                { "key": "tableName",  "value": "examination_findings" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Paginated response', () => {",
+                  "  pm.expect(pm.response.json()).to.have.property('content');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Audit by Date Range",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{auditToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention/audit/by-date-range?from=2026-01-01T00:00:00Z&to=2026-12-31T23:59:59Z&page=0&size=50",
+              "host": ["{{baseUrl}}"],
+              "path": ["api","v1","retention","audit","by-date-range"],
+              "query": [
+                { "key": "from", "value": "2026-01-01T00:00:00Z" },
+                { "key": "to",   "value": "2026-12-31T23:59:59Z" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "50" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('All events within range', () => {",
+                  "  const content = pm.response.json().content || [];",
+                  "  content.forEach(e => {",
+                  "    const d = new Date(e.occurredAt);",
+                  "    pm.expect(d >= new Date('2026-01-01')).to.be.true;",
+                  "    pm.expect(d <= new Date('2026-12-31T23:59:59Z')).to.be.true;",
+                  "  });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Audit – No Token (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention/audit/by-date-range?from=2026-01-01T00:00:00Z&to=2026-12-31T23:59:59Z",
+              "host": ["{{baseUrl}}"],
+              "path": ["api","v1","retention","audit","by-date-range"],
+              "query": [
+                { "key": "from", "value": "2026-01-01T00:00:00Z" },
+                { "key": "to",   "value": "2026-12-31T23:59:59Z" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "06 – Edge Cases & Error Handling",
+      "item": [
+        {
+          "name": "POST Promote – sourceSystem exceeds 64 chars (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSystem\": \"this_source_system_name_is_way_too_long_and_exceeds_the_maximum_of_64_characters_allowed\",\n  \"sourceReference\": \"ref-001\",\n  \"subCategoryId\": \"{{subCategoryId}}\",\n  \"basisDate\": \"2026-05-29\",\n  \"filename\": \"test.pdf\",\n  \"sizeBytes\": 1024,\n  \"sha256\": \"a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3f5c0a3\",\n  \"uploadedByUserId\": \"jdoe\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/cm/documents", "host": ["{{baseUrl}}"], "path": ["api","v1","cm","documents"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 – sourceSystem too long', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Promote – Sub-Category under inactive parent Category (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSystem\": \"examination_workflow\",\n  \"sourceReference\": \"finding:EW-2026-0314-inactive-parent\",\n  \"subCategoryId\": \"{{subCategoryId}}\",\n  \"basisDate\": \"2026-05-29\",\n  \"filename\": \"test.pdf\",\n  \"sizeBytes\": 1024,\n  \"sha256\": \"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\n  \"uploadedByUserId\": \"examiner_jdoe\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Precondition: parent category for {{subCategoryId}} must be inactive (PATCH its status to inactive first). Trigger should return SQLSTATE 23514.",
+            "url": { "raw": "{{baseUrl}}/api/v1/cm/documents", "host": ["{{baseUrl}}"], "path": ["api","v1","cm","documents"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422 – inactive parent category (SQLSTATE 23514)', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Create Sub-Category – unknown categoryId (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"00000000-0000-0000-0000-000000000000\",\n  \"code\": \"ORPHAN\",\n  \"name\": \"Orphan\",\n  \"retentionDurationValue\": 1,\n  \"retentionDurationUnit\": \"years\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/retention/sub-categories", "host": ["{{baseUrl}}"], "path": ["api","v1","retention","sub-categories"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404 – unknown category', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH Sub-Category – invalid status value (500/400)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/retention/sub-categories/{{subCategoryId}}/status?status=suspended",
+              "host": ["{{baseUrl}}"],
+              "path": ["api","v1","retention","sub-categories","{{subCategoryId}}","status"],
+              "query": [{ "key": "status", "value": "suspended" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Non-2xx for invalid status enum', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([400, 422, 500]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    }
+
+  ]
+}
